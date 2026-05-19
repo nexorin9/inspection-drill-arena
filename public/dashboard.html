@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>飞检演练场 - 可视化看板</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      min-height: 100vh;
+      color: #eee;
+      padding: 20px;
+    }
+    .header {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+    .header h1 {
+      font-size: 2.5em;
+      color: #00d4ff;
+      text-shadow: 0 0 20px rgba(0, 212, 255, 0.5);
+      margin-bottom: 10px;
+    }
+    .header p {
+      color: #888;
+      font-size: 1.1em;
+    }
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 20px;
+      margin-bottom: 30px;
+    }
+    .stat-card {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 15px;
+      padding: 25px;
+      text-align: center;
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: transform 0.3s ease;
+    }
+    .stat-card:hover {
+      transform: translateY(-5px);
+    }
+    .stat-card h3 {
+      color: #888;
+      font-size: 0.9em;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 10px;
+    }
+    .stat-card .value {
+      font-size: 2.5em;
+      font-weight: bold;
+      color: #00d4ff;
+    }
+    .stat-card .label {
+      color: #aaa;
+      font-size: 0.85em;
+      margin-top: 5px;
+    }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+      gap: 25px;
+      margin-bottom: 30px;
+    }
+    .chart-container {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 15px;
+      padding: 25px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .chart-container h2 {
+      color: #fff;
+      font-size: 1.3em;
+      margin-bottom: 20px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid #00d4ff;
+    }
+    .chart-wrapper {
+      position: relative;
+      height: 300px;
+    }
+    .filter-section {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 15px;
+      padding: 20px;
+      margin-bottom: 30px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .filter-section h2 {
+      color: #fff;
+      font-size: 1.2em;
+      margin-bottom: 15px;
+    }
+    .filter-row {
+      display: flex;
+      gap: 15px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .filter-row label {
+      color: #aaa;
+    }
+    .filter-row select, .filter-row input {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 8px;
+      padding: 10px 15px;
+      color: #fff;
+      font-size: 1em;
+    }
+    .filter-row select:focus, .filter-row input:focus {
+      outline: none;
+      border-color: #00d4ff;
+    }
+    .btn {
+      background: #00d4ff;
+      color: #1a1a2e;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 25px;
+      font-size: 1em;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+    .btn:hover {
+      background: #00b8e6;
+      transform: translateY(-2px);
+      box-shadow: 0 5px 15px rgba(0, 212, 255, 0.4);
+    }
+    .no-data {
+      text-align: center;
+      padding: 60px 20px;
+      color: #666;
+    }
+    .no-data h3 {
+      font-size: 1.5em;
+      margin-bottom: 15px;
+    }
+    @media (max-width: 768px) {
+      .charts-grid {
+        grid-template-columns: 1fr;
+      }
+      .header h1 {
+        font-size: 1.8em;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>飞检应答演练场 - 可视化看板</h1>
+    <p>实时监控练习数据，洞察科室薄弱环节</p>
+  </div>
+
+  <div class="filter-section">
+    <h2>数据筛选</h2>
+    <div class="filter-row">
+      <label>科室:</label>
+      <select id="deptFilter">
+        <option value="">全部科室</option>
+      </select>
+      <label>日期范围:</label>
+      <input type="date" id="startDate" placeholder="开始日期">
+      <span style="color:#666">至</span>
+      <input type="date" id="endDate" placeholder="结束日期">
+      <button class="btn" onclick="loadDashboardData()">刷新数据</button>
+    </div>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-card">
+      <h3>总练习次数</h3>
+      <div class="value" id="totalSessions">0</div>
+      <div class="label">次</div>
+    </div>
+    <div class="stat-card">
+      <h3>总题目数</h3>
+      <div class="value" id="totalQuestions">0</div>
+      <div class="label">道</div>
+    </div>
+    <div class="stat-card">
+      <h3>平均正确率</h3>
+      <div class="value" id="avgAccuracy">0%</div>
+      <div class="label">较上月</div>
+    </div>
+    <div class="stat-card">
+      <h3>参与人数</h3>
+      <div class="value" id="totalUsers">0</div>
+      <div class="label">人</div>
+    </div>
+  </div>
+
+  <div class="charts-grid">
+    <div class="chart-container">
+      <h2>练习趋势图</h2>
+      <div class="chart-wrapper">
+        <canvas id="trendChart"></canvas>
+      </div>
+    </div>
+    <div class="chart-container">
+      <h2>多维度能力对比（雷达图）</h2>
+      <div class="chart-wrapper">
+        <canvas id="radarChart"></canvas>
+      </div>
+    </div>
+    <div class="chart-container">
+      <h2>薄弱环节分布</h2>
+      <div class="chart-wrapper">
+        <canvas id="weaknessChart"></canvas>
+      </div>
+    </div>
+    <div class="chart-container">
+      <h2>科室对比</h2>
+      <div class="chart-wrapper">
+        <canvas id="deptComparisonChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Global chart instances
+    let trendChart, radarChart, weaknessChart, deptComparisonChart;
+
+    // API base URL - change this to your server URL
+    const API_BASE = 'http://localhost:3000/api';
+
+    // Sample data for demonstration when API is not available
+    const sampleData = {
+      sessions: [
+        { date: '2026-05-01', accuracy: 72, count: 5, dept: '内科' },
+        { date: '2026-05-03', accuracy: 68, count: 3, dept: '外科' },
+        { date: '2026-05-05', accuracy: 75, count: 4, dept: '内科' },
+        { date: '2026-05-08', accuracy: 82, count: 6, dept: '儿科' },
+        { date: '2026-05-10', accuracy: 70, count: 2, dept: '妇科' },
+        { date: '2026-05-12', accuracy: 78, count: 5, dept: '内科' },
+        { date: '2026-05-15', accuracy: 85, count: 7, dept: '外科' },
+        { date: '2026-05-17', accuracy: 73, count: 4, dept: '儿科' },
+        { date: '2026-05-19', accuracy: 80, count: 5, dept: '内科' }
+      ],
+      abilities: {
+        labels: ['法规理解', '条款记忆', '应急反应', '流程熟悉度', '风险识别'],
+       内科: [85, 78, 72, 80, 68],
+        外科: [75, 82, 85, 70, 78],
+        儿科: [80, 75, 78, 85, 72],
+        妇科: [72, 80, 75, 78, 85]
+      },
+      weaknesses: {
+        labels: ['药品管理', '病历书写', '院感控制', '设备操作', '急救流程', '医保合规'],
+        counts: [45, 32, 28, 22, 18, 35]
+      },
+      deptStats: [
+        { dept: '内科', avgAccuracy: 76, totalSessions: 28 },
+        { dept: '外科', avgAccuracy: 79, totalSessions: 22 },
+        { dept: '儿科', avgAccuracy: 81, totalSessions: 15 },
+        { dept: '妇科', avgAccuracy: 74, totalSessions: 12 },
+        { dept: '急诊科', avgAccuracy: 82, totalSessions: 18 }
+      ]
+    };
+
+    // Initialize dashboard
+    async function initDashboard() {
+      initCharts();
+      populateDeptFilter();
+      await loadDashboardData();
+    }
+
+    // Initialize all charts
+    function initCharts() {
+      // Trend Chart - Line chart for accuracy over time
+      const trendCtx = document.getElementById('trendChart').getContext('2d');
+      trendChart = new Chart(trendCtx, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [{
+            label: '正确率 (%)',
+            data: [],
+            borderColor: '#00d4ff',
+            backgroundColor: 'rgba(0, 212, 255, 0.1)',
+            fill: true,
+            tension: 0.4,
+            pointRadius: 4,
+            pointHoverRadius: 6
+          }, {
+            label: '练习次数',
+            data: [],
+            borderColor: '#ff6b6b',
+            backgroundColor: 'rgba(255, 107, 107, 0.1)',
+            fill: true,
+            tension: 0.4,
+            pointRadius: 4,
+            yAxisID: 'y1'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {
+            mode: 'index',
+            intersect: false
+          },
+          plugins: {
+            legend: {
+              labels: { color: '#aaa' }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#888' },
+              grid: { color: 'rgba(255,255,255,0.1)' }
+            },
+            y: {
+              ticks: { color: '#888' },
+              grid: { color: 'rgba(255,255,255,0.1)' },
+              min: 0,
+              max: 100,
+              title: {
+                display: true,
+                text: '正确率 (%)',
+                color: '#888'
+              }
+            },
+            y1: {
+              type: 'linear',
+              display: true,
+              position: 'right',
+              ticks: { color: '#888' },
+              grid: { drawOnChartArea: false },
+              title: {
+                display: true,
+                text: '练习次数',
+                color: '#888'
+              }
+            }
+          }
+        }
+      });
+
+      // Radar Chart - Multi-dimensional ability comparison
+      const radarCtx = document.getElementById('radarChart').getContext('2d');
+      radarChart = new Chart(radarCtx, {
+        type: 'radar',
+        data: {
+          labels: sampleData.abilities.labels,
+          datasets: []
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: { color: '#aaa', padding: 20 }
+            }
+          },
+          scales: {
+            r: {
+              angleLines: { color: 'rgba(255,255,255,0.1)' },
+              grid: { color: 'rgba(255,255,255,0.1)' },
+              pointLabels: {
+                color: '#aaa',
+                font: { size: 12 }
+              },
+              ticks: {
+                color: '#888',
+                backdropColor: 'transparent'
+              },
+              suggestedMin: 0,
+              suggestedMax: 100
+            }
+          }
+        }
+      });
+
+      // Weakness Chart - Bar chart for weak areas
+      const weaknessCtx = document.getElementById('weaknessChart').getContext('2d');
+      weaknessChart = new Chart(weaknessCtx, {
+        type: 'bar',
+        data: {
+          labels: [],
+          datasets: [{
+            label: '错误次数',
+            data: [],
+            backgroundColor: [
+              'rgba(255, 107, 107, 0.8)',
+              'rgba(255, 159, 64, 0.8)',
+              'rgba(255, 206, 86, 0.8)',
+              'rgba(75, 192, 192, 0.8)',
+              'rgba(54, 162, 235, 0.8)',
+              'rgba(153, 102, 255, 0.8)'
+            ],
+            borderColor: [
+              'rgba(255, 107, 107, 1)',
+              'rgba(255, 159, 64, 1)',
+              'rgba(255, 206, 86, 1)',
+              'rgba(75, 192, 192, 1)',
+              'rgba(54, 162, 235, 1)',
+              'rgba(153, 102, 255, 1)'
+            ],
+            borderWidth: 1,
+            borderRadius: 5
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          indexAxis: 'y',
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#888' },
+              grid: { color: 'rgba(255,255,255,0.1)' }
+            },
+            y: {
+              ticks: { color: '#888' },
+              grid: { color: 'rgba(255,255,255,0.1)' }
+            }
+          }
+        }
+      });
+
+      // Department Comparison Chart
+      const deptCtx = document.getElementById('deptComparisonChart').getContext('2d');
+      deptComparisonChart = new Chart(deptCtx, {
+        type: 'bar',
+        data: {
+          labels: [],
+          datasets: [{
+            label: '平均正确率 (%)',
+            data: [],
+            backgroundColor: 'rgba(0, 212, 255, 0.6)',
+            borderColor: '#00d4ff',
+            borderWidth: 1,
+            borderRadius: 5
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#888' },
+              grid: { color: 'rgba(255,255,255,0.1)' }
+            },
+            y: {
+              ticks: { color: '#888' },
+              grid: { color: 'rgba(255,255,255,0.1)' },
+              min: 0,
+              max: 100
+            }
+          }
+        }
+      });
+    }
+
+    // Populate department filter dropdown
+    function populateDeptFilter() {
+      const select = document.getElementById('deptFilter');
+      const depts = [...new Set(sampleData.deptStats.map(d => d.dept))];
+      depts.forEach(dept => {
+        const option = document.createElement('option');
+        option.value = dept;
+        option.textContent = dept;
+        select.appendChild(option);
+      });
+    }
+
+    // Load dashboard data from API or use sample data
+    async function loadDashboardData() {
+      try {
+        // Try to fetch from API
+        const response = await fetch(`${API_BASE}/stats`);
+        if (response.ok) {
+          const data = await response.json();
+          updateChartsWithData(data);
+          updateStatsWithData(data);
+        } else {
+          throw new Error('API not available');
+        }
+      } catch (error) {
+        console.log('Using sample data for demonstration');
+        // Use sample data when API is not available
+        updateChartsWithData(sampleData);
+        updateStatsWithData(sampleData);
+      }
+    }
+
+    // Update all charts with data
+    function updateChartsWithData(data) {
+      // Update trend chart
+      const dates = data.sessions.map(s => s.date);
+      const accuracies = data.sessions.map(s => s.accuracy);
+      const counts = data.sessions.map(s => s.count);
+
+      trendChart.data.labels = dates;
+      trendChart.data.datasets[0].data = accuracies;
+      trendChart.data.datasets[1].data = counts;
+      trendChart.update();
+
+      // Update weakness chart
+      weaknessChart.data.labels = data.weaknesses.labels;
+      weaknessChart.data.datasets[0].data = data.weaknesses.counts;
+      weaknessChart.update();
+
+      // Update department comparison chart
+      deptComparisonChart.data.labels = data.deptStats.map(d => d.dept);
+      deptComparisonChart.data.datasets[0].data = data.deptStats.map(d => d.avgAccuracy);
+      deptComparisonChart.update();
+
+      // Update radar chart with selected departments
+      updateRadarChart(data);
+    }
+
+    // Update radar chart based on department filter
+    function updateRadarChart(data) {
+      const selectedDept = document.getElementById('deptFilter').value;
+      const depts = selectedDept ? [selectedDept] : Object.keys(data.abilities).filter(k => k !== 'labels');
+
+      const colors = ['#00d4ff', '#ff6b6b', '#4ecdc4', '#ffe66d', '#95e1d3'];
+      const datasets = depts.slice(0, 5).map((dept, i) => ({
+        label: dept,
+        data: data.abilities[dept] || [],
+        backgroundColor: colors[i % colors.length].replace(')', ', 0.2)').replace('rgb', 'rgba'),
+        borderColor: colors[i % colors.length],
+        borderWidth: 2,
+        pointBackgroundColor: colors[i % colors.length]
+      }));
+
+      radarChart.data.datasets = datasets;
+      radarChart.update();
+    }
+
+    // Update statistics cards
+    function updateStatsWithData(data) {
+      document.getElementById('totalSessions').textContent = data.sessions.length;
+      document.getElementById('totalQuestions').textContent = data.sessions.reduce((sum, s) => sum + s.count, 0);
+      const avgAccuracy = Math.round(data.sessions.reduce((sum, s) => sum + s.accuracy, 0) / data.sessions.length);
+      document.getElementById('avgAccuracy').textContent = avgAccuracy + '%';
+      document.getElementById('totalUsers').textContent = data.deptStats.reduce((sum, d) => sum + d.totalSessions, 0);
+    }
+
+    // Initialize on page load
+    document.addEventListener('DOMContentLoaded', initDashboard);
+
+    // Listen for department filter changes
+    document.getElementById('deptFilter').addEventListener('change', () => {
+      updateRadarChart(sampleData);
+    });
+  </script>
+</body>
+</html>
